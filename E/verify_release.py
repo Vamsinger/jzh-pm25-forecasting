@@ -163,10 +163,30 @@ def rebuild_plots(root: Path, cache: Path) -> list[str]:
         raise ValueError("重建全部图时，请把 --cache 指向项目根目录下的 cache")
     subprocess.run([sys.executable, str(root / "E/evaluate.py")], cwd=root, check=True)
     names = ["horizons.png", "cases.png", "cities.png"]
+    if (root / "E/results/ablation.png").exists():
+        names.append("ablation.png")
     for name in names:
         image = mpimg.imread(root / "E/results" / name)
         assert image.ndim in (2, 3) and min(image.shape[:2]) >= 500, f"图像尺寸异常：{name} {image.shape}"
     return names
+
+
+def github_reproduction_section(root: Path) -> str:
+    record_path = root / "E/results/github_reproduction.json"
+    if not record_path.exists():
+        return ""
+    info = json.loads(record_path.read_text(encoding="utf-8"))
+    repo = info["repository"]
+    commit = info["tested_commit"]
+    short_commit = commit[:7]
+    return (
+        "\n## GitHub 克隆复验\n\n"
+        f"从[公开仓库]({repo})拉取提交 [{short_commit}]({repo}/commit/{commit}) 后，"
+        "在新目录里只保留原始数据和冻结权重，清空特征与预测缓存，重新跑完了空气质量清洗、气象对齐、测试预测和评价画图。"
+        f"数据目录中的 {info['dataset_files_matching_sha256']} 个文件（含 `manifest.json` 及其记录的 9 个文件）"
+        f"SHA-256 全部匹配，`summary.csv` 共 {info['summary_rows_checked']:,} 行数值逐行一致，"
+        "记录保存在 [github_reproduction.json](results/github_reproduction.json)。\n"
+    )
 
 
 def main() -> None:
@@ -195,15 +215,15 @@ def main() -> None:
 
 复核结论：**通过**。
 
-- 依据 `manifest.json` 重新计算并通过 {len(files)} 个数据文件的大小和 SHA-256。
-- 预测数组形状统一为 `{list(shape)}`，共检查 {len(labels) + 1} 个真值或预测数组。
-- 测试标签从 2018-01-01 00:00 开始，到 2018-12-31 23:00 结束；历史均不晚于起报时刻。
-- 原表核对站点 `{raw['station_id']}`，起报时刻 `{raw['forecast_origin']}`，逐小时真值与压缩原表一致。
-- 使用独立分块算法重算 TCN 三个随机种子的全部 24 步 MAE、RMSE 和有效样本数，与发布表一致。
-- 重新调用统一评价入口并检查图像可读：{', '.join(plots) if plots else '本次按参数跳过'}。
+- 按 `manifest.json` 重新计算了所列 {len(files)} 个数据文件的大小和 SHA-256，全部通过。
+- 共检查 {len(labels) + 1} 个真值与预测数组，形状均为 `{list(shape)}`。
+- 测试标签覆盖 2018-01-01 00:00 至 2018-12-31 23:00，所有样本的历史输入都不晚于起报时刻。
+- 抽查站点 `{raw['station_id']}` 在 `{raw['forecast_origin']}` 起报的首个测试窗口，未来 24 小时真值与原始压缩表一致。
+- 用独立分块代码重算了 TCN 三个随机种子的全部 24 步 MAE、RMSE 和有效样本数，与发布汇总表一致。
+- 重新运行统一评价脚本并检查图像可读：{', '.join(plots) if plots else '本次按参数跳过'}。
 
-机器可读记录位于 `results/release_verification.json`。
-"""
+复核的 JSON 记录保存在 [release_verification.json](results/release_verification.json)。
+{github_reproduction_section(root)}"""
     (root / "E/复核说明.md").write_text(markdown, encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

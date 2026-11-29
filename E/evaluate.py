@@ -89,7 +89,7 @@ def main():
     ax.bar(range(len(gain)),gain,color=["#007f70" if g>=0 else "#bc623e" for g in gain])
     ax.set(xticks=range(len(gain)),xticklabels=gain.index,ylabel="加入预报后的 MAE 降幅",xlabel="城市（正值表示预报改善误差）");ax.tick_params(axis="x",labelrotation=55);ax.axhline(0,color="#404040",lw=.8)
     fig.savefig(OUT/"cities.png",dpi=180);plt.close(fig)
-    (OUT/"coverage.json").write_text(json.dumps(dict(origins=len(origins),nodes=len(stations),true_labels=true_count,common_labels=int(count.sum()),all_cells=int(y.size)),indent=2))
+    (OUT/"coverage.json").write_text(json.dumps(dict(origins=len(origins),nodes=len(stations),true_labels=true_count,common_labels=int(count.sum()),all_cells=int(y.size)),indent=2),encoding="utf-8")
     print(summary[(summary.city=="全区域")&(summary.horizon==0)].to_string(index=False))
 
 if __name__=="__main__": main()

@@ -53,7 +53,8 @@ def make_graph(
     selected[np.arange(count)[:, None], nearest] = True
     selected |= selected.T
     edge_distances = distances[selected]
-    scale = float(np.median(edge_distances[edge_distances > 0]))
+    positive_distances = edge_distances[edge_distances > 0]
+    scale = float(np.median(positive_distances)) if positive_distances.size else 1.0
     if not np.isfinite(scale) or scale <= 0:
         scale = 1.0
     adjacency = np.zeros_like(distances, dtype=np.float64)

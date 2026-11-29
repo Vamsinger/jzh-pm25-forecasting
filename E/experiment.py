@@ -121,7 +121,7 @@ def fit(data,exp,seed,lr,k,trial):
     log=directory/(tag+".json")
     weights=directory/(tag+".pt")
     if log.exists() and weights.exists():
-        return json.loads(log.read_text())
+        return json.loads(log.read_text(encoding="utf-8"))
     torch.manual_seed(seed)
     np.random.seed(seed)
     rng=np.random.default_rng(seed)
@@ -152,27 +152,27 @@ def fit(data,exp,seed,lr,k,trial):
     result=dict(tag=tag,role=role,experiment=exp,seed=seed,lr=lr,k=k,validation_mae=min(curve),
                 epoch=int(np.argmin(curve))+1,curve=curve,parameters=sum(p.numel() for p in model.parameters()),
                 seconds=round(time.perf_counter()-start,2))
-    log.write_text(json.dumps(result,indent=2))
+    log.write_text(json.dumps(result,indent=2),encoding="utf-8")
     print(tag, result["validation_mae"],result["seconds"],flush=True)
     return result
 
 
 def train(experiments):
-    data=Data(any(CFG["experiments"][e][1] for e in experiments))
+    data=Data(any(CFG["experiments"][e][1] or CFG["experiments"][e][2] for e in experiments))
     for exp in experiments:
-        # 固定同样的训练预算。在基础模型验证集上选参，消融沿用 STGCN 配置。
+        # 固定同样的训练预算：在种子 17 上对比配对的两组候选配置 (lr=0.002, k=3) 和 (lr=0.005, k=6)（M1 不使用 k），消融沿用 M2 选定配置。
         if exp in ["M1","M2"]:
             trials=[fit(data,exp,17,lr,k,i) for i,(lr,k) in enumerate(zip(CFG["learning_rates"],CFG["neighbors"]))]
             first=min(trials,key=lambda r:r["validation_mae"])
         else:
-            base=json.loads((OUT/"frozen_M2.json").read_text())[0]
+            base=json.loads((OUT/"frozen_M2.json").read_text(encoding="utf-8"))[0]
             first=fit(data,exp,17,base["lr"],base["k"],0)
         runs=[first]+[fit(data,exp,seed,first["lr"],first["k"],0) for seed in CFG["seeds"][1:]]
-        (OUT/f"frozen_{exp}.json").write_text(json.dumps(runs,indent=2))
+        (OUT/f"frozen_{exp}.json").write_text(json.dumps(runs,indent=2),encoding="utf-8")
 
 
 def test():
-    frozen={e:json.loads((OUT/f"frozen_{e}.json").read_text()) for e in CFG["experiments"]}
+    frozen={e:json.loads((OUT/f"frozen_{e}.json").read_text(encoding="utf-8")) for e in CFG["experiments"]}
     data=Data(True)
     origins=np.arange(CUT2-1,END-H)
     folder=CACHE/"predictions"

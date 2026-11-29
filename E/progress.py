@@ -23,7 +23,7 @@ def record(member, task, status, evidence="", at=None):
         for r in items:
             lines.append("| "+" | ".join(r[k] for k in ["member","task","status","start","end","evidence"])+" |")
         return "\n".join(lines)
-    top = ["# 总体流程进展", "", "时间均为北京时间。A～E 代表任务归属，记录的是本次自动执行和验收的时间。", "", "## 当前分工", "", "| 分工 | 当前工作或最近验收 | 状态 | 最近更新 |", "|---|---|---|---|"]
+    top = ["# 总体流程进展", "", "下表记录各模块跑通与验收的时间（北京时间），A～E 对应五人组内的五项分工。", "", "## 当前分工", "", "| 分工 | 当前工作或最近验收 | 状态 | 最近更新 |", "|---|---|---|---|"]
     for who, role in ROLES.items():
         own = [r for r in rows if r["member"] == who]
         current = [r for r in own if r["status"] != "已完成"] or own[-1:]

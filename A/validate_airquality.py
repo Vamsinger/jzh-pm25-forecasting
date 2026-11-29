@@ -54,6 +54,8 @@ def main() -> None:
     origin = pd.Timestamp("2017-01-03 00:00:00")
     history = pd.read_csv(OUTPUT / "example_history_48h.csv", dtype={"station_id": str}, parse_dates=["time"])
     target = pd.read_csv(OUTPUT / "example_target_24h.csv", dtype={"station_id": str}, parse_dates=["time"])
+    assert len(history) == 48 and history["time"].max() == origin
+    assert len(target) == 24 and target["time"].min() == origin + pd.Timedelta(hours=1)
     station_id = history.loc[0, "station_id"]
     raw = source_sample(station_id, history["time"].min(), target["time"].max())
     generated = history[["time", *CHANNELS]]
@@ -61,8 +63,8 @@ def main() -> None:
     for channel in CHANNELS:
         generated_name = f"{channel}_generated"
         raw_name = f"{channel}_raw"
-        if generated_name in merged and raw_name in merged:
-            assert np.allclose(merged[generated_name], merged[raw_name], equal_nan=True)
+        assert generated_name in merged and raw_name in merged, f"缺少对比字段：{channel}"
+        assert np.allclose(merged[generated_name], merged[raw_name], equal_nan=True)
     target_check = target[["time", "PM25"]].merge(
         raw[["time", "PM25"]], on="time", how="left", suffixes=("_generated", "_raw"), validate="one_to_one"
     )

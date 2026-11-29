@@ -118,7 +118,12 @@ def read_forecast(path: Path, regions: set[str]) -> pd.DataFrame:
 def build_region_forecast(group: pd.DataFrame) -> np.ndarray:
     """建立 [起报小时, 预测时距1..24, 特征]，同一目标时刻使用最新已发布记录。"""
     data = group.copy()
-    data = data[data["time_period_start"].dt.minute.eq(0) & data["time"].dt.minute.eq(0)]
+    data = data[
+        data["time_period_start"].dt.minute.eq(0)
+        & data["time_period_start"].dt.second.eq(0)
+        & data["time"].dt.minute.eq(0)
+        & data["time"].dt.second.eq(0)
+    ]
     data = data[data["time_period_start"].between(START + pd.Timedelta(hours=1), END + pd.Timedelta(hours=24))]
     data = data.sort_values(["time_period_start", "time"]).drop_duplicates(
         ["time_period_start", "time"], keep="last"

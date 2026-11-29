@@ -22,7 +22,7 @@ def main():
     p,_=baselines(hist[None])
     err=np.abs(p[0,0]-y)
     np.testing.assert_allclose(err.mean(),sum(abs(float(v)-float(hist[-1,0])) for v in y)/24,rtol=1e-6)
-    selected=json.loads((root/"E/results/frozen_M2.json").read_text())[0]["k"]
+    selected=json.loads((root/"E/results/frozen_M2.json").read_text(encoding="utf-8"))[0]["k"]
     graph=make_graph(st,selected)
     nb=np.flatnonzero(graph[j]>0)
     t0=start+pd.Timedelta(hours=t)
