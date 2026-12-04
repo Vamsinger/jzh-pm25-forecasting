@@ -25,9 +25,11 @@ from reportlab.platypus import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[2]
-RESULTS = ROOT / "E" / "results"
+ROOT = Path(__file__).resolve().parents[2] / "JZH-Air-Forecasting"
+RESULTS = ROOT / "results"
 OUTPUT = Path(__file__).resolve().parent / "实验报告.pdf"
+PROJECT_REPOSITORY = "https://github.com/Vamsinger/jzh-pm25-forecasting"
+PROJECT_REPOSITORY_SUBDIR = "JZH-Air-Forecasting"
 
 MODEL_ORDER = ["B1", "B2", "M1", "M2", "A1", "A2", "A3"]
 LEARNED_ORDER = ["M1", "M2", "A1", "A2", "A3"]
@@ -53,8 +55,8 @@ def load_inputs():
         RESULTS / "scenarios.csv",
         RESULTS / "cases.csv",
         RESULTS / "coverage.json",
-        ROOT / "A" / "outputs" / "pm25_data_quality.png",
-        ROOT / "D" / "station_graph.png",
+        RESULTS / "air_quality" / "pm25_data_quality.png",
+        RESULTS / "station_graph.png",
     ]
     missing = [str(path) for path in required if not path.exists()]
     if missing:
@@ -65,9 +67,9 @@ def load_inputs():
     scenarios = pd.read_csv(RESULTS / "scenarios.csv")
     cases = pd.read_csv(RESULTS / "cases.csv", dtype={"station_id": str})
     coverage = json.loads((RESULTS / "coverage.json").read_text(encoding="utf-8"))
-    settings = json.loads((ROOT / "E" / "settings.json").read_text(encoding="utf-8-sig"))
+    settings = json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8-sig"))
     dataset = json.loads(
-        (ROOT / "JZH_Air_2014_2018" / "dataset_summary.json").read_text(encoding="utf-8")
+        (ROOT / "data" / "dataset_summary.json").read_text(encoding="utf-8")
     )
 
     frozen_runs = []
@@ -138,8 +140,8 @@ def make_styles():
             "BodyCN",
             parent=base["BodyText"],
             fontName="Deng",
-            fontSize=9.6,
-            leading=15.4,
+            fontSize=10.4,
+            leading=17.5,
             alignment=TA_LEFT,
             wordWrap="CJK",
             textColor=colors.HexColor("#263746"),
@@ -149,8 +151,8 @@ def make_styles():
             "BulletCN",
             parent=base["BodyText"],
             fontName="Deng",
-            fontSize=9.4,
-            leading=14.8,
+            fontSize=10.0,
+            leading=16.5,
             leftIndent=10,
             firstLineIndent=-8,
             wordWrap="CJK",
@@ -173,8 +175,8 @@ def make_styles():
             "SmallCN",
             parent=base["BodyText"],
             fontName="Deng",
-            fontSize=8.4,
-            leading=13.2,
+            fontSize=8.8,
+            leading=13.6,
             wordWrap="CJK",
             textColor=colors.HexColor("#4A5C6B"),
             spaceAfter=3,
@@ -191,14 +193,21 @@ def make_styles():
             borderWidth=0.8,
             borderPadding=8,
             backColor=colors.HexColor("#FFF6F2"),
-            spaceBefore=3,
-            spaceAfter=8,
+            spaceBefore=10,
+            spaceAfter=16,
         ),
     }
 
 
 def p(text: str, style: ParagraphStyle) -> Paragraph:
     return Paragraph(text, style)
+
+
+def repo_link(path: str, label: str | None = None) -> str:
+    """Return a visible repository path linked to its GitHub source."""
+    text = label or f"{PROJECT_REPOSITORY_SUBDIR}/{path}"
+    url = f"{PROJECT_REPOSITORY}/blob/main/{PROJECT_REPOSITORY_SUBDIR}/{path}"
+    return f'<link href="{url}" color="#176B87"><u>{text}</u></link>'
 
 
 def bullets(items: list[str], style: ParagraphStyle) -> list[Paragraph]:
@@ -271,7 +280,7 @@ def no_footer(canvas, doc):
 
 def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset, frozen_runs, styles):
     overall = summary[(summary["city"] == "全区域") & (summary["horizon"] == 0)].set_index("model")
-    by_h = summary[(summary["city"] == "全区域") & (summary["horizon"].isin([1, 3, 6, 12, 24]))]
+    by_h = summary[(summary["city"] == "全区域") & (summary["horizon"].isin([1, 3, 4, 6, 12, 24]))]
     h_piv = by_h.pivot(index="model", columns="horizon", values="MAE")
 
     b1 = overall.loc["B1"]
@@ -334,66 +343,59 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
 
     story = []
 
-    # ================= 第 1 页：封面 =================
     story += [
-        Spacer(1, 3.6 * cm),
-        p("融合气象信息的江浙沪<br/>PM2.5 短期时空预测", styles["title"]),
-        Spacer(1, 0.4 * cm),
+        Spacer(1, 4.0 * cm),
         p("《时空数据挖掘》课程项目实验报告", styles["subtitle"]),
-        Spacer(1, 2.8 * cm),
+        Spacer(1, 0.65 * cm),
+        p("融合气象信息的江浙沪<br/>PM2.5 短期时空预测", styles["title"]),
+        Spacer(1, 0.45 * cm),
+        p("利用过去 48 小时的观测，逐小时预测未来一天的 PM2.5 浓度", styles["subtitle"]),
+        Spacer(1, 3.1 * cm),
     ]
     cover_meta = [
-        ["小组分工", "五人组 A、B、C、D、E（成员姓名提交前补齐）"],
-        ["研究对象", f"江浙沪 {dataset['city_count']} 个城市、212 个入模空气质量监测站"],
-        ["数据范围", "2015—2018 年（2015—2016 训练，2017 验证，2018 测试）"],
-        ["预测任务", "历史 48 小时污染物与可用气象 → 未来 1—24 小时 PM2.5"],
-        ["核心评价", f"共同有效标签 {coverage['common_labels']:,} 个，报告 MAE 与 RMSE"],
+        ["研究范围", "2015—2018 年，江浙沪 25 个城市、212 个监测站"],
+        ["组长", "陈学欣（任务 D）"],
+        ["组员", "董鑫（任务 A）、吴方博（任务 B）、陈欣源（任务 C）、汪凌志（任务 E）"],
+        ["答辩汇报人", "吴方博"],
     ]
-    story += [styled_table(cover_meta, [3.4 * cm, 12.2 * cm], font_size=9.5, align="CENTER")]
-    story += [
-        Spacer(1, 3.4 * cm),
-        p("数据与指标均来自项目冻结实验结果（E/results/summary.csv 及相关日志），可按仓库说明完整复现。", styles["caption"]),
-        PageBreak(),
-    ]
+    story += [styled_table(cover_meta, [3.25 * cm, 12.55 * cm], font_size=10.0, align="CENTER"), PageBreak()]
 
-    # ================= 第 2 页：摘要、问题定义与相关工作 =================
+    # REPLACE START: 从“第 2 页：摘要、问题定义与相关工作”注释开始
+    # ================= 第 2 页：问题、结论与模型依据 =================
     story += [p("1. 问题定义与核心结论", styles["h1"])]
     story += [
         p(
-            "短期空气质量预测需要同时处理本地污染累积、区域传输以及气象扩散条件的变化。本项目基于 2015—2018 年江浙沪监测数据，围绕监测站级短期 PM2.5 预测展开：给定起报时刻 t 及之前 48 小时的多污染物观测、同站匹配的历史实测气象，以及起报时已经发布的未来天气预报，直接预测各站未来 1—24 小时（t+1 至 t+24）的逐小时 PM2.5 浓度。",
+            "如果一个站点最近一次测得的 PM2.5 浓度是 50，把未来每一小时都预测为 50，就是持久性基线（B1）。本研究以此为比较起点：加入过去 48 小时的污染物记录、气象观测和已发布的天气预报，能否更准确地预测未来一天？我们在江浙沪 25 个城市的 212 个站点上，分别评价未来第 1 至第 24 小时的预测。",
             styles["body"],
         ),
         p(
-            f"<b>核心结果：</b>在 2018 年测试集 {coverage['common_labels']:,} 个共同有效目标上，完整模型 A2 的整体 MAE 为 {a2.MAE:.2f}（RMSE {a2.RMSE:.2f}），比持久性基线（{b1.MAE:.2f}）低 {baseline_gain:.1f}%。消融拆解显示：加入历史气象（M2→A1）在全部 3 个随机种子与全部 24 个时距上都降低了误差（MAE 降 {m2.MAE - a1.MAE:.3f}，RMSE 降 {m2.RMSE - a1.RMSE:.3f}）；再加入已发布天气预报（A1→A2）后 MAE 仅降 {a1.MAE - a2.MAE:.3f} 且 RMSE 略升，小于种子波动；地理图传播（A3→A2 及 M1 对 M2）在当前轻量结构和训练预算下也未带来稳定整体增益。在高污染情景（真值 ≥ 100）中，A2 的 MAE（{scn_piv.loc['训练期P90及以上', 'A2']:.2f}）明显落后于持久性基线（{scn_piv.loc['训练期P90及以上', 'B1']:.2f}）。",
+            f"在 2018 年测试集上，所有方法共同评价了 {coverage['common_labels']:,} 个有实测值的预测位置。用平均绝对误差（MAE）衡量预测值与实测值平均相差多少，B1 为 {b1.MAE:.2f}，完整模型 A2 为 {a2.MAE:.2f}，整体下降 {baseline_gain:.1f}%。第 1 小时 B1 更准，A2 的优势从第 4 小时开始。在实测值达到或超过 100 的样本中，B1 的平均误差更低。",
             styles["callout"],
         ),
-        p("输入、输出与研究问题", styles["h2"]),
+        p("输入、输出与研究边界", styles["h2"]),
     ]
     story += bullets(
         [
-            "<b>研究对象与张量</b>：保留 2015—2016 年至少有一条有效 PM2.5 观测且具经纬度的 212 个站点；历史输入形状为 [48, 212, F]，预报输入为 [212, 24, 8]（4 项特征及对应掩码），输出为 [212, 24]。",
-            "<b>信息可用边界</b>：所有标准化统计与模型选参不碰 2018 年测试集；未来预报严格限定发布时间 time ≤ 起报时刻 t，不使用未来实测气象。",
-            "<b>重点检验的三个问题</b>：邻近站点空间传播是否降低误差？历史气象与已发布预报各自在哪些时距和城市有效？模型在重污染峰值、传感器异常和历史缺失时如何失效？",
+            "<b>输入与输出</b>　历史输入包括过去 48 小时的 6 项污染物，以及模型配置所需的历史实测气象。天气预报只使用起报时已经发布的版本。模型输出 212 个站未来 24 小时的 PM2.5。",
+            "<b>可用信息边界</b>　训练数据为 2015—2016 年，2017 年用于选模型，2018 年只用于最终测试。输入的缩放参数来自训练期，模型配置在验证集上选定。",
+            "<b>重点比较</b>　在相同条件下，分别加入历史气象、已发布预报或邻站信息，比较误差的变化。再按预测时距、城市、污染水平和历史记录完整度查看结果。",
         ],
         styles["body"],
     )
 
-    story += [Spacer(1, 0.2 * cm), p("2. 相关工作与模型适配", styles["h1"])]
+    story += [Spacer(1, 0.2 * cm), p("2. 模型依据与调整", styles["h1"])]
     story += [
         p(
-            "时空序列预测通常沿时间建模与空间建模两条主线演进。Bai 等人 [1] 系统比较了卷积与循环网络在序列建模中的表现，提出结合因果卷积、膨胀卷积和残差连接的 TCN（时间卷积网络），能够在不依赖循环递推的前提下用较少层数获得较长感受野，并便于并行训练。Yu 等人 [2] 面向交通路网提出 STGCN，将一维门控时间卷积与基于图的空域卷积交替堆叠，以刻画多节点之间的时空关联。",
+            "本项目采用两类常见结构作为学习模型。时间卷积网络 TCN [1] 用因果卷积读取历史序列，并通过逐层扩大的卷积间隔覆盖较长时间范围。时空图卷积网络 STGCN [2] 在时间建模之外，还让相邻站点交换信息。前者适合作为纯时间对照，后者用于检验地理邻站是否提供额外帮助。",
             styles["body"],
         ),
-        p(
-            "本项目以 TCN 作为纯时间复现模型（M1）、以 STGCN 作为时空复现模型（M2），并结合课程实验的计算预算与受控对比需求做了三处明确适配：",
-            styles["body"],
-        ),
+        p("两种网络共用同一种时间建模方法，空间信息的处理是两者的主要差别。", styles["body"]),
     ]
     story += bullets(
         [
-            "<b>对齐时间主干</b>：TCN 与 STGCN 共用相同的 5 层门控因果膨胀卷积主干（核宽 3，膨胀率 1、2、4、8、16，感受野 63 小时，隐藏通道 12），保证两者参数量处于同一量级（5,053 对 5,353）。",
-            "<b>简化空间传播</b>：原版 STGCN 使用多层时空块与 K 阶切比雪夫多项式近似；本项目在时间主干输出端执行一次基于对称 k 近邻行归一化矩阵的一阶图传播，再与自身特征线性相加，便于通过将矩阵替换为单位阵（A3）做严格空间消融。",
-            "<b>直接 24 步残差输出</b>：原实现多采用单步递推或短窗预测；本项目改为引入可学习时距嵌入的 24 步直接输出头，并以过去 48 小时最近有效 PM2.5 为共同锚点预测修正量，降低长步长误差累积，也方便按目标小时逐位注入已发布天气预报。",
+            "<b>相同的时间主干</b>　TCN 与 STGCN 使用相同的 5 层因果膨胀卷积，隐藏通道均为 12，能够读取完整的 48 小时历史。两者参数量接近，分别为 5,053 和 5,353。",
+            "<b>一次邻站传播</b>　STGCN 在时间特征提取后聚合一次地理近邻信息。A3 将邻接矩阵换成单位阵，在保持输入和参数量不变的情况下关闭站间传递。",
+            "<b>直接预测 24 步</b>　学习模型以过去 48 小时内最近一次有效 PM2.5 为锚点，一次预测未来 24 个小时相对锚点的修正量，避免逐小时递推造成误差累积。",
         ],
         styles["body"],
     )
@@ -403,76 +405,76 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     aq = dataset["data"]["airquality"]
     met = dataset["data"]["meteorology"]
     fc = dataset["data"]["weatherforecast"]
-    story += [p("3. 数据探索与质量审计", styles["h1"])]
+    story += [p("3. 数据来源与质量检查", styles["h1"])]
     data_table = [
-        ["数据表", "空间粒度", "实际时间范围", "原始行数", "关键缺口/特征"],
-        ["空气质量", "监测站", f"{aq['min_time'][:10]} 至 {aq['max_time'][:10]}", f"{aq['output_rows']:,}", "PM2.5 单元格空 134,160；整行缺失更突出"],
-        ["实测气象", "城市或区县", f"{met['min_time'][:10]} 至 {met['max_time'][:10]}", f"{met['output_rows']:,}", "温度/湿度/风速对齐后有效率约 82.3%"],
-        ["天气预报", "城市或区县", f"{fc['min_time'][:10]} 至 {fc['max_time'][:10]}", f"{fc['output_rows']:,}", "08/20 时发布；目标时段每 3 小时一次"],
+        ["数据表", "空间粒度", "实际时间范围", "原始行数", "主要特点"],
+        ["空气质量", "监测站", f"{aq['min_time'][:10]} 至 {aq['max_time'][:10]}", f"{aq['output_rows']:,}", "PM2.5 单元格缺失 134,160 个。还存在整行缺失"],
+        ["实测气象", "城市或区县", f"{met['min_time'][:10]} 至 {met['max_time'][:10]}", f"{met['output_rows']:,}", "温度、湿度和风速对齐后的有效率约 82.3%"],
+        ["天气预报", "城市或区县", f"{fc['min_time'][:10]} 至 {fc['max_time'][:10]}", f"{fc['output_rows']:,}", "每天 8 时和 20 时发布。预报目标每 3 小时一个时点"],
     ]
     story += [styled_table(data_table, [2.2 * cm, 2.3 * cm, 4.3 * cm, 2.4 * cm, 6.2 * cm], font_size=8.0)]
-    story += [p("覆盖率、粒度对齐与异常读数审计", styles["h2"])]
+    story += [p("覆盖率、气象对齐与异常读数", styles["h2"])]
     story += bullets(
         [
-            "<b>时间范围与站点筛选</b>：目录名虽含 2014，但江浙沪记录实际从 2015-01-01 00:00 开始。空气质量表出现 215 个站，其中 078003、261019、267009 缺少坐标元数据；剔除后保留 212 个在训练期有 PM2.5 真值的站点（对应 5,430,923 行），全部时间戳均在整点且无重复主键。",
-            "<b>缺失机制</b>：展开到 35,064 小时网格后，212 站四年 PM2.5 平均覆盖率 71.3%，中位数 86.9%（9.9%—93.7%），单站最长连续缺口中位数 863 小时、最长 31,065 小时。流程保留 NaN 并向模型提供 0/1 掩码，不把缺失填成 0。",
-            "<b>气象粒度与预报匹配上限</b>：212 站中 104 站匹配到区县级气象，108 站回退城市级，合并后主键唯一。预报表仅在 08:00 与 20:00 发布，且目标时段 time_period_start 仅落在 02/05/08/11/14/17/20/23 时（每 3 小时一次）。因不做猜测性逐小时展开，精确匹配率理论上限为 33.3%，实际从第 1 小时 30.89% 缓降至第 24 小时 30.20%（发布年龄中位数 6 小时）。",
-            "<b>异常读数（重要发现）</b>：全表审计发现三个长期卡值站点——泰州 243010（2015—2016 恒为 75.0，11,308 小时）、湖州 262002（2017—2018 恒为 151.0，15,316 小时）、绍兴 264002（2017—2018 恒为 32.0，15,311 小时）；另发现 1,023 条 PM2.5 ≥ 300 但 PM10 < 100 的倒挂记录，2018 年出现 80 次触及 500.0 上限的读数。为保持原始测试口径，主实验未人工删除这些记录，但在第 7、8 节明确追踪了它们对湖州误差、P90 高污染分组和极端案例的影响。",
+            "<b>时间与站点</b>　目录名虽然含 2014，但江浙沪记录实际从 2015-01-01 00:00 开始。空气质量表中共有 215 个站，其中 3 个缺少坐标。最终保留 212 个在训练期有 PM2.5 观测且具备坐标的站点。时间戳均落在整点，未发现重复主键。",
+            "<b>观测缺失</b>　四年共有 35,064 个小时。按站点分别计算有 PM2.5 记录的小时占比，中位数为 86.9%。数据整理时单独标记缺测位置，以便模型区分真实的零值和没有观测的时刻。",
+            "<b>实测气象与预报</b>　先按区县匹配实测气象，缺失时取城市记录。104 站匹配到区县，108 站使用城市记录。天气预报须与目标小时精确匹配，且发布时间不晚于起报时刻。有多个版本时选最新一次。原始预报每天 8 时和 20 时发布，目标时刻相隔 3 小时，因此约三成逐小时目标能匹配到预报。",
+            "<b>异常读数</b>　审计发现泰州 243010、湖州 262002 和绍兴 264002 存在长时间固定读数。另有 1,023 条 PM2.5 ≥ 300 且 PM10 < 100 的记录，以及 2018 年 80 条等于 500.0 的读数。主实验保留原始记录，并在城市、高浓度分组和案例分析中单独说明其影响。",
         ],
         styles["bullet"],
     )
     story += [
         Spacer(1, 0.15 * cm),
-        fit_image(ROOT / "A" / "outputs" / "pm25_data_quality.png", 16.6 * cm, 7.2 * cm),
-        p("图 1：212 个入模站点 2015—2018 年 PM2.5 覆盖率分布（左）及逐年有效观测总量（右，2018 年观测较 2015 年下降约 28.4%）。", styles["caption"]),
+        fit_image(RESULTS / "air_quality" / "pm25_data_quality.png", 16.6 * cm, 7.2 * cm),
+        p("图 1：212 个入模站点 2015—2018 年 PM2.5 覆盖率分布（左）和逐年有效观测总量（右）。2018 年的有效观测量比 2015 年约低 28.4%。", styles["caption"]),
         PageBreak(),
     ]
 
     # ================= 第 4 页：方法与站点空间图 =================
-    story += [p("4. 方法设计与站点空间图", styles["h1"])]
+    story += [p("4. 七种预测方法与站点空间图", styles["h1"])]
     method_table = [
-        ["编号", "模型或实验", "历史污染", "历史气象", "已发布预报", "空间图", "实验角色"],
-        ["B1", "持久性基线", "是", "否", "否", "无", "简单基线（48h 内最近有效值）"],
-        ["B2", "日周期基线", "是", "否", "否", "无", "简单基线（前 24h 同钟点观测）"],
-        ["M1", "TCN", "是", "否", "否", "无", "纯时间复现模型"],
-        ["M2", "STGCN", "是", "否", "否", "k=6 地理图", "时空复现模型"],
-        ["A1", "STGCN + 历史气象", "是", "是", "否", "k=6 地理图", "检验历史实测气象贡献"],
-        ["A2", "完整改进模型", "是", "是", "是", "k=6 地理图", "融合历史气象与已发布预报"],
-        ["A3", "空间消融模型", "是", "是", "是", "仅自环", "检验邻站空间传播贡献"],
+        ["编号", "方法", "历史污染", "历史气象", "已发布预报", "站间传播", "比较目的"],
+        ["B1", "持久性基线", "是", "否", "否", "无", "沿用过去 48 小时内最近的有效读数"],
+        ["B2", "日周期基线", "是", "否", "否", "无", "使用前一天同一小时的观测"],
+        ["M1", "TCN", "是", "否", "否", "无", "纯时间模型对照"],
+        ["M2", "STGCN", "是", "否", "否", "k=6 地理图", "与 M1 比较两种模型结构"],
+        ["A1", "M2 + 历史气象", "是", "是", "否", "k=6 地理图", "与 M2 比较，检验历史气象"],
+        ["A2", "完整模型", "是", "是", "是", "k=6 地理图", "与 A1 比较，检验已发布预报"],
+        ["A3", "A2 仅保留自环", "是", "是", "是", "仅自环", "与 A2 比较，检验邻站信息"],
     ]
     story += [styled_table(method_table, [1.1 * cm, 3.3 * cm, 1.5 * cm, 1.5 * cm, 1.8 * cm, 2.1 * cm, 6.1 * cm], font_size=7.8)]
-    story += [p("输入编码、锚点残差与气象融合", styles["h2"])]
+    story += [p("输入处理与气象融合", styles["h2"])]
     story += [
         p(
-            "所有学习模型共享同一编码管线：6 项污染物、3 项历史实测气象（温度、湿度、风速）与 4 项预报特征（最高温、最低温、风力、预报年龄）均仅使用训练期（2015—2016 年，并截去 2016 年末尾 24 小时以防止预报目标跨年）的均值与标准差做标准化，裁剪至 [-8, 8] 后用 0 填补缺失并拼接 0/1 观测掩码。输出端以过去 48 小时最近一次有效 PM2.5（同样经标准化与裁剪）作为共同锚点，网络仅预测未来 24 步相对该锚点的修正量，损失函数为有效标签位置上的 L1 误差。未来天气按预测步通过线性层投影到 12 维隐藏空间，与站点的历史表示逐时距相加后再进入两层 MLP 输出头。",
+            "各模型按上表使用不同输入。污染物包括 6 个指标，历史实测气象包括温度、湿度和风速，天气预报包括最高温、最低温、风力和从预报发布到本次起报经过的小时数。所有均值和标准差只用 2015—2016 年训练数据计算。标准化后将极端值限制在 [-8, 8]，缺失位置填 0 并附上观测掩码。训练时，仅在有实测值的位置计算预测的绝对误差。A2 和 A3 将每个目标小时对应的预报信息加入 从历史观测提取的 12 项特征，再输出该小时的预测。",
             styles["body"],
         ),
-        p("地理近邻图构建", styles["h2"]),
+        p("地理近邻图", styles["h2"]),
         p(
-            "空间图仅根据 212 个入模站的经纬度构建，不使用任何测试期统计。程序先计算站点间的 Haversine 球面距离，显式排除自身后为每站连接 k 个地理最近邻，再对称化邻接关系；边权采用高斯核 exp(-(d/s)^2)，其中尺度 s 取全部入选正距离边的中位数；最后在对角线加入权重为 1 的自环并做行归一化。验证集选定 k = 6 后，正式网络包含 1,642 条非自环有向边，每行权重和均为 1.000000；空间消融 A3 直接将邻接矩阵换为单位阵，确保跨站权重严格为零。",
+            "空间图只使用 212 个站点的经纬度，不读取测试期污染统计。程序计算站点间的球面距离，为每站连接 k 个最近邻，并把连接关系对称化。距离越近，边权越大。加入自环后，逐行归一化使每行权重和为 1。按验证集选定的配置，每站先连接最近的 6 个邻站。把双向连接分开计数，站点之间共有 1,642 条有向边。A3 将邻接矩阵替换为单位阵，从而关闭跨站传播。",
             styles["body"],
         ),
         Spacer(1, 0.1 * cm),
-        fit_image(ROOT / "D" / "station_graph.png", 10.2 * cm, 8.6 * cm),
-        p("图 2：212 个入模站点按验证集选定近邻数 k = 6 构建的对称地理近邻图（1,642 条非自环有向边）。", styles["caption"]),
+        fit_image(RESULTS / "station_graph.png", 10.2 * cm, 8.6 * cm),
+        p("图 2：212 个站按验证集选定的 k = 6 构建地理近邻图，共 1,642 条非自环有向边。", styles["caption"]),
         PageBreak(),
     ]
 
     # ================= 第 5 页：实验设置与效率 =================
-    story += [p("5. 实验设置、效率与防泄漏核查", styles["h1"])]
+    story += [p("5. 训练设置与评价方法", styles["h1"])]
     exp_table = [
-        ["实验项目", "冻结设置"],
-        ["时间划分", "2015—2016 训练、2017 验证、2018 测试（未来 24 步标签完整留在同一分区，允许读取跨年合法历史）"],
-        ["窗口与批量", f"历史 {settings['history']} 小时 / 预测 {settings['horizons']} 小时；批大小 {settings['batch']}；训练 {settings['epochs']} 轮，按验证集 MAE 保留最佳权重"],
-        ["起报采样步长", f"训练每 {settings['train_origin_stride']} 小时（每轮轮换起点）、验证每 {settings['validation_origin_stride']} 小时（覆盖 24 钟点）、测试逐 1 小时起报"],
-        ["选参与随机种子", "种子 17 上比较两组配对配置 (lr=0.002, k=3) 与 (lr=0.005, k=6)（M1 不用 k）；胜出配置补跑种子 29 与 43"],
-        ["优化与评价", "AdamW 优化器，梯度范数裁剪 2.0；仅在 7 个方法均有预测且真值非空的共同样本上计算 MAE 与 RMSE"],
-        ["硬件环境", "NVIDIA GeForce RTX 5080（16 GB），Python 3.10.20 / PyTorch 2.7.1（CUDA 12.8）"],
+        ["实验项目", "设置"],
+        ["时间划分", "2015—2016 训练、2017 验证、2018 测试。同一次预测的 24 个目标小时必须全部落在同一分区，历史输入允许跨年"],
+        ["窗口与批量", f"读取过去 {settings['history']} 小时，预测未来 {settings['horizons']} 小时。批大小 {settings['batch']}。训练 {settings['epochs']} 轮并保留验证 MAE 最低的权重"],
+        ["起报间隔", f"训练每 {settings['train_origin_stride']} 小时、验证每 {settings['validation_origin_stride']} 小时、测试每 1 小时。训练每轮轮换起点，验证覆盖 24 个钟点"],
+        ["选参与重复实验", "先用种子 17 比较 (lr=0.002, k=3) 和 (lr=0.005, k=6)，再用胜出配置补跑种子 29、43。M1 不使用 k"],
+        ["优化与评价", "使用 AdamW，梯度范数上限 2.0。只在 7 种方法均有预测且实测不缺失的位置计算 MAE 与 RMSE"],
+        ["硬件环境", "NVIDIA GeForce RTX 5080（16 GB），Python 3.10.20，PyTorch 2.7.1（CUDA 12.8）"],
     ]
     story += [styled_table(exp_table, [3.5 * cm, 13.9 * cm], font_size=8.2)]
 
-    story += [p("冻结模型规模与训练开销（仅统计 3 个正式随机种子）", styles["h2"])]
-    runtime_rows = [["编号", "模型", "冻结配置", "参数量", "验证 MAE（3 种子均值）", "平均训练耗时（秒）"]]
+    story += [p("模型规模与四轮训练用时", styles["h2"])]
+    runtime_rows = [["编号", "模型", "冻结配置", "参数量", "验证 MAE", "4 轮平均耗时（秒）"]]
     for exp in LEARNED_ORDER:
         sub = frozen_runs[frozen_runs["experiment"] == exp]
         lr_val = sub["lr"].iloc[0]
@@ -489,17 +491,21 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
         )
     story += [styled_table(runtime_rows, [1.2 * cm, 4.7 * cm, 2.9 * cm, 1.7 * cm, 3.6 * cm, 3.3 * cm], font_size=8.0)]
 
-    story += [p("预算约束与公平比较说明", styles["h2"])]
+    story += [p("比较原则与结果核查", styles["h2"])]
     story += bullets(
         [
-            "<b>配对调参边界</b>：受课程预算限制，选参阶段未做学习率与近邻数的全网格搜索，而是在种子 17 上对比了两组配对组合 (0.002, 3) 与 (0.005, 6)；M1 和 M2 均是后者验证 MAE 更低（M1：16.637 优于 16.824；M2：16.540 优于 16.690），A1、A2、A3 随后直接沿用 lr=0.005 与 k=6，避免只针对完整模型精调。",
-            "<b>轻量效率权衡</b>：全部神经网络参数量控制在 5,053—5,533 之间，单次 4 轮训练仅需 2.69—4.38 秒。加入 4 通道未来预报后（A2/A3），由于逐批读取并编码磁盘上的预报张量，训练时间较 A1（2.96 秒）增加约 47%。",
-            "<b>独立防泄漏校验</b>：测试集共 8,737 个起报时刻（首窗 2017-12-31 23:00，对应 2018-01-01 00:00—23:00 标签），E/verify_release.py 已独立抽查原始压缩表与 M1 全 24 步指标，并与 GitHub 克隆空缓存重跑结果逐行核对一致。",
+            "<b>统一预算</b>　用种子 17 选择配置后，固定学习率为 0.005。使用空间图的模型固定近邻数为 6。表中训练用时取三次运行的平均值，验证 MAE 列给出三次运行的均值和样本标准差。",
+            "<b>测试集只用于最终评价</b>　训练、标准化和模型选择均不读取 2018 年测试误差。测试集共有 8,737 个起报时刻，首个起报点为 2017-12-31 23:00，其未来 24 小时标签均属于 2018 年。",
+            "<b>评价指标</b>　平均绝对误差（MAE）给每个预测位置相同的权重。均方根误差（RMSE）对较大的偏差更敏感。两者均按原始浓度数值计算，数值越低表示误差越小。资料未注明污染物的物理单位。",
         ],
         styles["bullet"],
     )
     story += [PageBreak()]
+    # REPLACE END: 到“第 6 页：主结果与分时距分析”注释之前
 
+
+
+    # REPLACE START: 第 6 页：主结果与分时距分析
     # ================= 第 6 页：主结果与分时距分析 =================
     story += [p("6. 主结果与分时距误差分析", styles["h1"])]
     main_rows = [["编号", "模型", "整体 MAE", "整体 RMSE", "共同有效标签数"]]
@@ -511,27 +517,32 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     story += [styled_table(main_rows, [1.2 * cm, 5.8 * cm, 3.6 * cm, 3.6 * cm, 3.2 * cm], font_size=8.0)]
 
     story += [p("关键预测时距 MAE 对比（全区域，原始浓度数值，越低越好）", styles["h2"])]
-    h_rows = [["编号", "模型", "第 1 小时", "第 3 小时", "第 6 小时", "第 12 小时", "第 24 小时"]]
+    h_rows = [["编号", "第 1 小时", "第 3 小时", "第 4 小时", "第 6 小时", "第 12 小时", "第 24 小时"]]
     for code in MODEL_ORDER:
         h_rows.append(
             [
                 code,
-                MODEL_NAMES[code],
                 f"{h_piv.loc[code, 1]:.3f}",
                 f"{h_piv.loc[code, 3]:.3f}",
+                f"{h_piv.loc[code, 4]:.3f}",
                 f"{h_piv.loc[code, 6]:.3f}",
                 f"{h_piv.loc[code, 12]:.3f}",
                 f"{h_piv.loc[code, 24]:.3f}",
             ]
         )
-    story += [styled_table(h_rows, [1.1 * cm, 5.3 * cm, 2.2 * cm, 2.2 * cm, 2.2 * cm, 2.2 * cm, 2.2 * cm], font_size=8.0)]
+    story += [styled_table(h_rows, [2.4 * cm] * 7, font_size=8.6)]
 
+    hourly = summary[(summary["city"] == "全区域") & (summary["horizon"].between(1, 24))].pivot(
+        index="model", columns="horizon", values="MAE"
+    )
+    first_a2_win = next(h for h in range(1, 25) if hourly.loc["A2", h] < hourly.loc["B1", h])
+    first_a2_gain = hourly.loc["B1", first_a2_win] - hourly.loc["A2", first_a2_win]
     story += [
         Spacer(1, 0.2 * cm),
         fit_image(RESULTS / "horizons.png", 16.4 * cm, 7.6 * cm),
         p("图 3：2018 年测试集上主要模型在未来 1—24 小时的全区域 MAE 变化曲线（共同有效标签集合）。", styles["caption"]),
         p(
-            f"从分步误差可以清楚看到短时与中长时距的分野：第 1 小时持久性基线误差最低（{h_piv.loc['B1', 1]:.3f}），低于所有神经网络（5.370—5.558），因为极短步长下 PM2.5 自相关极强，而多步联合优化模型在单步拟合上会有轻微折中；从第 4—6 小时起学习模型全面领先，到第 12 小时和第 24 小时，A2 分别比持久性低 {h_piv.loc['B1', 12] - h_piv.loc['A2', 12]:.3f} 与 {h_piv.loc['B1', 24] - h_piv.loc['A2', 24]:.3f}。另外，不加气象时纯时间 TCN（M1，MAE {m1.MAE:.3f}）整体优于带地理图的 STGCN（M2，MAE {m2.MAE:.3f}），说明静态地理图并不会自动带来精度提升。",
+            f"第 1 小时，持久性基线 B1 的 MAE 为 {h_piv.loc['B1', 1]:.3f}，低于完整模型 A2 的 {h_piv.loc['A2', 1]:.3f}。到第 {first_a2_win} 小时，A2 首次低于 B1，差值约为 {first_a2_gain:.2f}，此后每个时距的误差都低于 B1。第 24 小时，A2 的 MAE 为 {h_piv.loc['A2', 24]:.3f}，比 B1 低 {h_piv.loc['B1', 24] - h_piv.loc['A2', 24]:.3f}。合并 24 个预测时距后，A2 的整体 MAE 为 {a2.MAE:.3f}，较 B1 的 {b1.MAE:.3f} 下降 {baseline_gain:.1f}%。",
             styles["body"],
         ),
         PageBreak(),
@@ -540,16 +551,20 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     # ================= 第 7 页：消融实验与城市差异 =================
     story += [p("7. 消融实验与城市差异", styles["h1"])]
     story += [
-        p(
-            f"<b>三项受控消融的证据边界：</b>① <b>历史气象（M2→A1）</b>最稳健：整体 MAE 下降 {m2.MAE - a1.MAE:.3f}（{hist_met_gain:.2f}%），RMSE 下降 {m2.RMSE - a1.RMSE:.3f}；按同种子配对比较，3 个种子 MAE 全部改善（{m2_a1_mae_min:.3f}—{m2_a1_mae_max:.3f}）、RMSE 全部改善（{m2_a1_rmse_min:.3f}—{m2_a1_rmse_max:.3f}），且 24 个时距全为正收益、{cities_a1_beat_m2}/25 城市改善。② <b>已发布天气预报（A1→A2）</b>未呈稳定优势：整体 MAE 仅降 {a1.MAE - a2.MAE:.3f}（{fc_gain:.2f}%，种子 43 反向变差 0.080），RMSE 在 2/3 种子上升（均值 {a1.RMSE:.3f}→{a2.RMSE:.3f}）；分步来看 1—5 小时略增误差、19—24 小时小幅改善，{cities_a2_beat_a1}/25 城市改善。③ <b>邻站空间图（A3→A2）</b>同样不稳：MAE 仅降 {a3.MAE - a2.MAE:.3f}（{space_gain:.2f}%），种子 43 反向变差 0.094，长步长 20—24 小时还弱于仅自环的 A3。",
-            styles["callout"],
-        ),
+        p("每次只改变一项输入或连接方式，观察模型在同一批测试样本上的误差变化。下表的差值按未取整的结果计算，正数表示加入该信息后 MAE 下降。", styles["body"]),
+        styled_table([
+            ["加入的信息", "模型对照", "整体 MAE 降幅", "三次训练和逐小时结果"],
+            ["历史实测气象", "M2 → A1", f"{m2.MAE - a1.MAE:.3f}", f"三次训练均改善。逐时距取均值，24 个时距均改善。整体 RMSE 下降 {m2.RMSE - a1.RMSE:.3f}。"],
+            ["已发布天气预报", "A1 → A2", f"{a1.MAE - a2.MAE:.3f}", f"改善幅度小于三次训练间的波动。整体 RMSE 从 {a1.RMSE:.3f} 微升至 {a2.RMSE:.3f}。"],
+            ["邻站信息", "A3 → A2", f"{a3.MAE - a2.MAE:.3f}", "平均改善较小。其中一次训练误差上升，第 20 至 24 小时仅保留自环的 A3 更准。"],
+        ], [2.8 * cm, 2.4 * cm, 3.0 * cm, 8.65 * cm], font_size=8.5),
+        Spacer(1, 0.32 * cm),
         fit_image(RESULTS / "ablation.png", 16.2 * cm, 6.8 * cm),
-        p("图 4：三组受控消融在未来 1—24 小时的 MAE 降幅（正值表示加入对应模块后误差下降）。", styles["caption"]),
+        p("图 4：三组受控消融在未来 1—24 小时的 MAE 降幅（正值表示加入对应信息后误差下降）。", styles["caption"]),
         fit_image(RESULTS / "cities.png", 16.2 * cm, 7.1 * cm),
         p("图 5：25 个城市加入已发布天气预报后的整体 MAE 变化（A1 - A2，正值表示预报降低误差）。", styles["caption"]),
         p(
-            f"分城市来看，25 城中有 {cities_a2_beat_b1} 城 A2 优于持久性基线（沿海低污染城市舟山、台州 A2 MAE 为 9.80、9.99，苏北重污染城市徐州达 28.21）。唯一反常的是湖州：B1 仅 {huzhou_b1:.2f}，而 A2 达 {huzhou_a2:.2f}，同时在图 5 中呈现最右侧 {huzhou_fc_diff:.2f} 的高柱。核查原表发现，湖州 2018 年仅 2 个在测站点，其中 262002 站全年 6,881 小时恒定输出 151.0，使持久性在该站误差为 0，而学习模型受气象与正常邻站 262003（均值 35.3）牵引产生了巨大偏差和种子方差（±3.35）。",
+            f"按城市统计，25 个城市中有 {cities_a2_beat_b1} 个城市的 A2 整体 MAE 低于 B1。湖州是唯一例外，B1 的 MAE 为 {huzhou_b1:.2f}，A2 为 {huzhou_a2:.2f}。原始记录显示，湖州 2018 年有两个站点提供观测，其中 262002 站有记录的 6,881 个小时读数均为 151.0。这样的长期固定读数使持久性基线在该站占据明显优势，也会影响湖州和高浓度分组的总体结果。",
             styles["body"],
         ),
         PageBreak(),
@@ -558,16 +573,16 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     # ================= 第 8 页：案例分析与分层场景 =================
     c_good = case_stats["改善案例"]
     c_bad = case_stats["失败案例"]
-    story += [p("8. 典型案例与重点场景误差分析", styles["h1"])]
+    story += [p("8. 两次高值起报与分组误差", styles["h1"])]
     story += [
         fit_image(RESULTS / "cases.png", 16.6 * cm, 6.4 * cm),
-        p("图 6：基于种子 17 在 24 步完整窗口中筛选出的 A2 相对持久性改善最大（左）与退步最大（右）的两个极端案例。", styles["caption"]),
-        p("案例逐一解剖", styles["h2"]),
+        p("图 6：从种子 17 的未来 24 小时均有实测的窗口中，分别选取 A2 相对 B1 改善最大和退步最大的案例。", styles["caption"]),
+        p("苏州与徐州的两种走势", styles["h2"]),
     ]
     story += bullets(
         [
-            f"<b>改善案例（{c_good['city']} {c_good['station_id']}，{c_good['origin']} 起报）</b>：原表核查显示该站起报前两小时 PM2.5 仅为 11.0 和 9.0，17:00 突跳至 {c_good['b1_val']:.0f}.0（同时刻 PM10 仅 38.0，明显属单小时传感器尖峰），次小时随即回落至 22.0，后续 24 小时实测在 {c_good['true_min']:.0f}—{c_good['true_max']:.0f} 之间。持久性基线把 500 延续 24 小时，MAE 高达 {c_good['b1_mae']:.2f}；A2 借助过去 48 小时低值历史、邻站信号及 ±8σ（约 374）输入裁剪，预测回落到 {c_good['a2_min']:.1f}—{c_good['a2_max']:.1f}，MAE 降至 {c_good['a2_mae']:.2f}（改善 {c_good['gain']:.2f}），不过仍存在明显高估。",
-            f"<b>失败案例（{c_bad['city']} {c_bad['station_id']}，{c_bad['origin']} 起报）</b>：此次为持续性冬季重污染，起报前数小时 PM2.5 已维持在 225—283，未来 24 小时实测保持在 {c_bad['true_min']:.0f}—{c_bad['true_max']:.0f}。持久性维持 {c_bad['b1_val']:.0f} 取得 MAE {c_bad['b1_mae']:.2f}；A2 在第 1 小时就骤降至 {c_bad['a2_max']:.1f}，随后滑落到 {c_bad['a2_min']:.1f}—155，MAE 达 {c_bad['a2_mae']:.2f}。这暴露出 L1 损失与稀少高污染训练样本叠加后的强烈均值回归倾向。",
+            f"<b>苏州 {c_good['station_id']}，{c_good['origin']} 起报</b>　起报前两小时的 PM2.5 为 11.0 和 9.0，17:00 的记录突然升至 {c_good['b1_val']:.0f}.0，同一小时 PM10 为 38.0，随后一小时 PM2.5 回落至 22.0。原始观测显示了这次单小时尖峰，现有记录不足以判定其成因。B1 将起报值延续 24 小时，MAE 为 {c_good['b1_mae']:.1f}。A2 预测浓度回落，MAE 降至 {c_good['a2_mae']:.1f}，但每一小时的预测值仍高于实测值。",
+            f"<b>徐州 {c_bad['station_id']}，{c_bad['origin']} 起报</b>　起报值为 {c_bad['b1_val']:.0f}，未来 24 小时实测持续在 {c_bad['true_min']:.0f}—{c_bad['true_max']:.0f}。B1 的 MAE 为 {c_bad['b1_mae']:.1f}。A2 在 24 个小时均低于实测，MAE 达到 {c_bad['a2_mae']:.1f}。在这次持续高值过程中，沿用起报时的读数更接近实测。",
         ],
         styles["bullet"],
     )
@@ -575,17 +590,17 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     story += [p("按预报覆盖、污染水平与历史完整度分层统计（2018 测试集，MAE）", styles["h2"])]
     scn_rows = [["场景分组", "共同有效标签数", "持久性 B1", "A1（历史气象）", "A2（+预报）", "主要现象"]]
     scn_notes = {
-        "可匹配预报": "A2 仅比 A1 低 0.018，仍弱于种子波动",
-        "无匹配预报": "A1 与 A2 几乎无差异（差 0.003）",
-        "训练期P90及以上": "高污染（≥100）学习模型明显落后于 B1",
-        "训练期P90以下": "常规浓度（<100）A2 比 B1 低 15.1%",
-        "历史PM25有效率不足80%": "历史稀疏时整体误差上升约 2.3，A2 仍优于 B1",
-        "历史PM25有效率至少80%": "历史完整时 A2 误差最低",
+        "可匹配预报": "A2 比 A1 低 0.018，变化小于种子波动",
+        "无匹配预报": "A1 与 A2 接近（相差 0.003）",
+        "训练期P90及以上": "高浓度组中 A2 的误差高于 B1",
+        "训练期P90以下": "常规浓度组中 A2 比 B1 低 15.1%",
+        "历史PM25有效率不足80%": "历史稀疏时误差上升，A2 仍低于 B1",
+        "历史PM25有效率至少80%": "历史较完整时 A2 的误差最低",
     }
     for grp in ["可匹配预报", "无匹配预报", "训练期P90及以上", "训练期P90以下", "历史PM25有效率不足80%", "历史PM25有效率至少80%"]:
         scn_rows.append(
             [
-                grp,
+                {"训练期P90及以上": "实测浓度 ≥ 100", "训练期P90以下": "实测浓度 < 100", "历史PM25有效率不足80%": "历史观测覆盖 < 80%", "历史PM25有效率至少80%": "历史观测覆盖 ≥ 80%"}.get(grp, grp),
                 f"{int(scn_n.loc[grp]):,}",
                 f"{scn_piv.loc[grp, 'B1']:.3f}",
                 f"{scn_piv.loc[grp, 'A1']:.3f}",
@@ -597,76 +612,59 @@ def build_story(summary, metrics, scenarios, cases, coverage, settings, dataset,
     story += [
         Spacer(1, 0.15 * cm),
         p(
-            f"需要补充的是，训练期 P90 对应原始值 100.0；在 P90 以上分组的 {int(scn_n.loc['训练期P90及以上']):,} 个标签中，湖州卡值站 262002（恒为 151.0）就占约 15.5 万个，拉低了持久性在该组的平均误差，但即便撇开卡值站，徐州案例也证实模型在持续重污染过程下存在系统性低估。",
+            f"训练期第 90 百分位对应原始浓度值 100.0。低于 100 的常规浓度组中，B1 和 A2 的 MAE 分别为 {scn_piv.loc['训练期P90以下', 'B1']:.2f} 和 {scn_piv.loc['训练期P90以下', 'A2']:.2f}。达到或超过 100 的高浓度组中，两者分别为 {scn_piv.loc['训练期P90及以上', 'B1']:.2f} 和 {scn_piv.loc['训练期P90及以上', 'A2']:.2f}。高浓度组既包含湖州的长期固定读数，也包含徐州这样连续一天的高浓度过程。在徐州这次起报中，A2 的 24 个预测值全部低于实测。",
             styles["body"],
         ),
         PageBreak(),
     ]
+    # REPLACE END: 原脚本“第 6 页”注释起，至第 8 页末尾 PageBreak 后
 
-    # ================= 第 9 页：局限性与结论 =================
-    story += [p("9. 局限性、结论与后续方向", styles["h1"])]
-    story += [p("数据与方法限制", styles["h2"])]
-    story += bullets(
-        [
-            "<b>元数据缺口</b>：原始数据未注明时区，天气类型与风向编码缺少完整字典，因此未纳入这两类分类变量，也未对时间戳做时区转换。",
-            "<b>预报粒度稀疏</b>：原始预报的 time_period_start 仅每 3 小时出现一次，保守的精确整点匹配使近 70% 的未来目标位置缺少预报输入，限制了网络从预报中学习稳定映射。",
-            "<b>未清洗的传感器异常</b>：主实验保留了原始测试集中的 3 个卡值站与单小时尖峰，虽保证了评测口径未被人为美化，但也干扰了分城市（湖州、绍兴）与高污染分组的误差对比。",
-            "<b>训练与模型容量约束</b>：为控制课程算力开销，每个实验只训练 4 轮（训练起报步长 12 小时），隐藏层仅 12 通道且仅比较了两组配对超参；此外，±8σ 裁剪会截断超过 374 的极端锚点，且一阶静态地理图未考虑风向驱动的上下风向传输。",
-        ],
-        styles["bullet"],
-    )
-    story += [p("核心结论", styles["h2"])]
+    story += [p("9. 实验结论与适用范围", styles["h1"])]
     story += [
-        p(
-            f"本项目构建了从原始空气质量与气象压缩表到 24 步预测评价的完整可复现流程。在 2018 年测试集 {coverage['common_labels']:,} 个共同目标上，融合历史气象与预报的 STGCN（A2）取得数值最低的整体 MAE {a2.MAE:.3f}，较持久性基线降低 {baseline_gain:.1f}%，优势集中在常规浓度和第 6—24 小时中长时距。消融证据表明：历史实测气象（M2→A1）是本实验中收益最稳定的增量；而 3 小时稀疏预报（A1→A2）与轻量静态地理图（A3→A2、M1 对 M2）在当前训练预算下未能产生超过随机种子波动的整体收益。",
-            styles["callout"],
-        ),
-        p("后续改进方向", styles["h2"]),
+        p("什么时候值得使用完整模型？", styles["h2"]),
+        p(f"在 2018 年测试集上，完整模型 A2 的整体平均绝对误差为 {a2.MAE:.2f}，较沿用最近一次有效读数的基线 B1 低 {baseline_gain:.1f}%。两种方法的优势出现在不同的预测时距。预测下一小时时，最近读数更准。从第 4 小时起，A2 的误差持续低于 B1，直到第 24 小时。", styles["body"]),
+        p("三种新增信息中，历史气象的作用最稳定。在相同模型中加入过去的温度、湿度和风速后，三次训练的整体误差都下降。进一步加入天气预报或邻站信息，对应的整体平均绝对误差分别下降 0.008 和 0.011，且改善方向随训练而变。", styles["body"]),
+        p("高浓度过程暴露了什么问题？", styles["h2"]),
+        p(f"在实测 PM2.5 达到或超过 100 的样本中，B1 的平均绝对误差为 {scn_piv.loc['训练期P90及以上','B1']:.2f}，A2 为 {scn_piv.loc['训练期P90及以上','A2']:.2f}。苏州和徐州的案例说明，同样从高读数开始，接下来的走势可以完全不同。苏州读数很快回落，沿用高值造成较大误差。徐州连续一天维持高浓度，A2 却连续低估。这两次起报的区别在于高值持续了多久，起报时的浓度本身不足以解释两种方法的误差差异。", styles["body"]),
+        p("哪些条件影响结果的解读？", styles["h2"]),
+        p("预报的目标时刻相隔 3 小时，精确匹配后只有约三成逐小时目标能用上预报。本实验的空间图按地理距离固定连接，没有描述风向变化。模型只训练了 4 轮，输入缩放后还会限制极端值的范围。这些条件限制了对预报、邻站信息和高浓度表现的解释。", styles["body"]),
+        PageBreak(),
     ]
-    story += bullets(
-        [
-            "在数据清洗阶段增加“长时间零方差卡值检测”与“PM2.5/PM10 物理倒挂标记”，并同步报告原始集与质控集两套指标。",
-            "在损失函数中对高污染区间引入分级加权或 Huber/分位数损失，并放宽锚点裁剪上限，缓解重污染过程的均值回归偏差。",
-            "结合天气预报的 3 小时发布规律设计区间对齐方式，同时探索随风向与风速变化的动态邻接图，并在更充足的训练轮次与全网格超参预算下重新评估空间与预报增益。",
-        ],
-        styles["bullet"],
-    )
-    story += [PageBreak()]
-
-    # ================= 第 10 页：复现流程、成员贡献与参考文献 =================
-    story += [p("10. 复现说明、成员分工与参考文献", styles["h1"])]
-    story += [p("五人分工与对应交付（提交前由各成员核实并填入姓名）", styles["h2"])]
+    story += [
+        p("10. 成员分工、复现记录与参考文献", styles["h1"]),
+        p("成员分工", styles["h2"]),
+    ]
     contribution = [
-        ["分工", "核心职责", "对应代码与产物"],
-        ["成员 A", "空气质量清洗、逐小时张量、缺失与异常审计、样本接口", "A/prepare_airquality.py、A/air_dataset.py、A/数据质量报告.md"],
-        ["成员 B", "实测气象区县/城市对齐、防泄漏天气预报匹配与回溯样例", "B/build_weather_features.py、B/test_weather_features.py、B/气象数据审计.md"],
-        ["成员 C", "持久性/日周期基线与 TCN 复现、模型隔离接口测试", "C/models.py、C/test_models.py、C/runs/"],
-        ["成员 D", "地理 k 近邻图构建、STGCN 复现、气象融合与自环消融", "D/models.py、D/visualize_graph.py、D/runs/"],
-        ["成员 E", "统一训练/评价流水线、分层与案例分析、复核脚本与交付材料", "E/experiment.py、E/evaluate.py、E/verify_release.py、E/交付材料"],
+        ["成员与任务", "主要贡献", "对应产物"],
+        ["陈学欣<br/>组长 · D", "依据站点经纬度构建近邻图，实现时空图卷积模型和气象融合，比较开启和关闭邻站信息传递时的预测误差。", "站点图、时空模型及对照实验记录"],
+        ["董鑫<br/>组员 · A", "清洗六类污染物观测，核查站点覆盖率、缺失和异常读数，构建 48 小时历史窗口与未来 24 小时的预测标签。", "逐小时空气质量数据、样本读取接口、质量报告"],
+        ["吴方博<br/>组员 · B", "按区县或城市匹配实测气象，按发布时间与目标时刻选择可用天气预报，核查匹配覆盖率。担任答辩汇报人。", "气象特征、预报匹配样例与核查记录"],
+        ["陈欣源<br/>组员 · C", "实现持久性与日周期两种基线，搭建时间卷积网络（TCN），整理配置、训练记录与预测结果。", "基线、时间模型、训练日志与逐时预测"],
+        ["汪凌志<br/>组员 · E", "统一训练和评价流程，汇总不同预测时距、城市及浓度下的误差，分析典型案例并复核实验结果。", "评价脚本、结果表、案例图与复现记录"],
     ]
-    story += [styled_table(contribution, [1.6 * cm, 7.4 * cm, 8.4 * cm], font_size=8.0)]
-
-    story += [p("可复现性核查记录", styles["h2"])]
-    story += bullets(
-        [
-            "原始数据包与 SHA-256 校验清单位于 JZH_Air_2014_2018/manifest.json；按仓库 README 顺序执行 A、B 缓存生成与 E 测试、评价脚本即可重建全部表格和图表。",
-            "独立复核脚本 E/verify_release.py 通过了对 9 个清单数据文件、18 个预测数组、原始压缩表抽查及 M1 全 24 步独立重算的核验（见 E/results/release_verification.json）。",
-            "另已从公开 GitHub 仓库克隆提交 267807a，在空缓存条件下利用随仓冻结权重完整重建 4,550 行 summary.csv，文件 SHA-256 与发布版完全一致（见 E/results/github_reproduction.json）。",
-        ],
-        styles["bullet"],
-    )
-
-    story += [p("参考文献与外部代码来源", styles["h2"])]
+    story += [styled_table(contribution, [2.8 * cm, 9.25 * cm, 4.7 * cm], font_size=9.0)]
+    story += [
+        p("复现记录", styles["h2"]),
+        p(
+            f'项目仓库：<link href="{PROJECT_REPOSITORY}" color="#176B87"><u>{PROJECT_REPOSITORY}</u></link>。'
+            f"项目按 preprocessing、models、experiments 的顺序准备数据、载入模型并生成预测。整体及逐小时指标见 {repo_link('results/summary.csv')}，"
+            f"分组指标与案例见 {repo_link('results/scenarios.csv')} 和 {repo_link('results/cases.csv')}。",
+            styles["body"],
+        ),
+        p(
+            f"独立核查记录见 {repo_link('results/release_verification.json')} 和 {repo_link('results/github_reproduction.json')}。前者核验数据清单、预测数组和 TCN 全部 24 个时距，"
+            "后者记录从提交 267807a 的空缓存环境重建 4,550 行汇总表，重建文件与发布文件的 SHA-256 校验值一致。",
+            styles["body"],
+        ),
+        p("参考文献、代码与数据", styles["h2"]),
+    ]
     references = [
-        "[1] Bai S, Kolter J Z, Koltun V. An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling. arXiv:1803.01271, 2018. 参考代码：https://github.com/locuslab/TCN",
-        "[2] Yu B, Yin H, Zhu Z. Spatio-Temporal Graph Convolutional Networks: A Deep Learning Framework for Traffic Forecasting. Proceedings of the 27th International Joint Conference on Artificial Intelligence (IJCAI), 2018: 3634–3640. 参考代码：https://github.com/VeritasYin/STGCN_IJCAI-18",
-        "[3] 课程项目数据集：江浙沪空气质量、实测气象与天气预报子集（2015—2018，源自 AirMeteorology.7z，详见 JZH_Air_2014_2018/dataset_summary.json）。",
+        '[1] Bai S, Kolter J Z, Koltun V. An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling. arXiv:1803.01271, 2018. 参考代码：<link href="https://github.com/locuslab/TCN" color="#176B87"><u>github.com/locuslab/TCN</u></link>',
+        '[2] Yu B, Yin H, Zhu Z. Spatio-Temporal Graph Convolutional Networks: A Deep Learning Framework for Traffic Forecasting. IJCAI, 2018, 3634–3640. 参考代码：<link href="https://github.com/VeritasYin/STGCN_IJCAI-18" color="#176B87"><u>github.com/VeritasYin/STGCN_IJCAI-18</u></link>',
+        f"[3] 课程项目数据集，江浙沪空气质量、实测气象与天气预报（2015—2018）。数据来源和提取范围见 {repo_link('data/dataset_summary.json')}，冻结实验配置见 {repo_link('config/settings.json')}。",
     ]
     story += [p(item, styles["small"]) for item in references]
-    story += [
-        Spacer(1, 0.35 * cm),
-        p("说明：本报告中所有指标均由脚本读取 E/results/ 冻结结果自动填充，图表与 E/results/、A/outputs/、D/ 保持一致。", styles["small"]),
-    ]
+
     return story
 
 
@@ -683,7 +681,7 @@ def main():
         topMargin=1.55 * cm,
         bottomMargin=1.7 * cm,
         title="融合气象信息的江浙沪 PM2.5 短期时空预测",
-        author="五人组 A、B、C、D、E",
+        author="陈学欣（组长，D）、董鑫（A）、吴方博（B，答辩汇报人）、陈欣源（C）、汪凌志（E）",
     )
     doc.build(
         build_story(summary, metrics, scenarios, cases, coverage, settings, dataset, frozen_runs, styles),

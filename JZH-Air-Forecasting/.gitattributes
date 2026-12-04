@@ -1,0 +1,4 @@
+data/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+results/summary.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol
+*.pt binary
+*.png binary

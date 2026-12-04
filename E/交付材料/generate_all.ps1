@@ -9,10 +9,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "实验报告生成失败" }
 
     & $PythonExe "E/交付材料/generate_presentation.py"
-    if ($LASTEXITCODE -ne 0) { throw "答辩幻灯片生成失败" }
+    if ($LASTEXITCODE -ne 0) { throw "答辩幻灯片核验与发布失败" }
+
+    Copy-Item -LiteralPath "E/交付材料/实验报告.pdf" -Destination "实验报告.pdf" -Force
 }
 finally {
     Pop-Location
 }
 
-Write-Host "已生成 E/交付材料/实验报告.pdf 和 E/交付材料/答辩幻灯片.pptx"
+Write-Host "已生成实验报告，并将正式 PDF/PPTX 发布到仓库根目录"
